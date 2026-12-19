@@ -2,6 +2,10 @@
 
 Local browser studio and CLI for OpenRouter's Realtime (alpha) voice API, backed by a single local server and shared typed client.
 
+## Demo
+
+[![realtime demo](https://img.youtube.com/vi/zNU-KB7TOoA/maxresdefault.jpg)](https://youtu.be/zNU-KB7TOoA)
+
 ## Requirements
 
 - [Bun](https://bun.sh) 1.4+
