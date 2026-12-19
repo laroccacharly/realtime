@@ -15,6 +15,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedTemperature: { value: Schema.Finite },
   ToggledTools: { enabled: Schema.Boolean },
   ChangedInstructions: { value: Schema.String },
+  ToggledSettings: {},
   ClickedStartSession: {},
   ClickedStopSession: {},
   ClickedApplySettings: {},

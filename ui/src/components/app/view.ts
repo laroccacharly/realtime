@@ -149,6 +149,8 @@ export const appView = AppDef.view((h, model: AppModel) => {
                     capabilities,
                     connected: model.connected,
                     connecting: model.connecting,
+                    settingsOpen: model.settingsOpen,
+                    onToggleSettings: () => AppMessage.ToggledSettings(),
                     openSelect: model.openSelect,
                     onOpenSelect: (id) => AppMessage.OpenedSelect({ id }),
                     onCloseSelect: () => AppMessage.ClosedSelect(),

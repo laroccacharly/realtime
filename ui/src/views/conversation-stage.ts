@@ -64,7 +64,7 @@ const micLabelOf = (active: boolean): string => {
 }
 
 const inputPlaceholderOf = (supportsText: boolean): string => {
-  if (supportsText) return "Type a message to send to the realtime model…"
+  if (supportsText) return "Type a message…"
   return "This model accepts audio input only"
 }
 
@@ -83,7 +83,7 @@ const errorPrefixOf = (error: SessionErrorRecord): string => {
 
 const emptySubtitle = (connected: boolean): string => {
   if (connected) return "Session is live. Enable your microphone or send a text message below."
-  return "Pick a realtime model on the left and press Start session to begin."
+  return "Choose a model in settings, then press Start session."
 }
 
 const emptyStage = <M>(h: Html.H<M>, props: ConversationStageProps<M>) => {

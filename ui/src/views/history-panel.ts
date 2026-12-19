@@ -106,7 +106,7 @@ export const HistoryPanel = <M>(h: Html.H<M>, props: HistoryPanelProps<M>) =>
           h.div.class("empty-stage").children(
             h.h2(detailPlaceholderTitle(props.detailLoading)),
             h.p(
-              "Choose any past session on the left to inspect its transcript, tool calls, errors, and token usage.",
+              "Choose a saved session to inspect its transcript, tool calls, errors, and token usage.",
             ),
           ),
         onSome: (detail) =>

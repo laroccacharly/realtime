@@ -39,6 +39,11 @@ const modelLabel = (loading: boolean): string => {
   return "Model"
 }
 
+const settingsLabel = (open: boolean): string => {
+  if (open) return "Back to studio"
+  return "Settings"
+}
+
 const connectLabel = (connecting: boolean): string => {
   if (connecting) return "Connecting…"
   return "Start session"
@@ -62,6 +67,8 @@ interface SettingsPanelProps<M> {
   readonly capabilities: ModelCapabilities
   readonly connected: boolean
   readonly connecting: boolean
+  readonly settingsOpen: boolean
+  readonly onToggleSettings: () => M
   readonly openSelect: Option.Option<string>
   readonly onOpenSelect: (id: string) => M
   readonly onCloseSelect: () => M
@@ -201,69 +208,76 @@ export const SettingsPanel = <M>(h: Html.H<M>, props: SettingsPanelProps<M>) => 
   }))
 
   return h.aside.class("settings-pane").children(
-    h.h2.class("pane-heading").children("Session configuration"),
-    Option.match(props.modelsError, {
-      onNone: () => false as const,
-      onSome: (message) => h.div.class("error-banner").children(message),
-    }),
-    KitSelectField(h, {
-      key: "model",
-      name: "model",
-      label: modelLabel(props.modelsLoading),
-      value: props.settings.model,
-      open: Option.contains(props.openSelect, "model"),
-      disabled: props.connected || props.connecting,
-      items: modelItems,
-      onOpen: () => props.onOpenSelect("model"),
-      onClose: props.onCloseSelect,
-      onPick: props.onPickModel,
-    }),
-    KitSelectField(h, {
-      key: "voice",
-      name: "voice",
-      label: "Voice",
-      value: props.settings.voice,
-      open: Option.contains(props.openSelect, "voice"),
-      disabled: locked,
-      items: voiceItems,
-      onOpen: () => props.onOpenSelect("voice"),
-      onClose: props.onCloseSelect,
-      onPick: props.onPickVoice,
-    }),
-    KitSelectField(h, {
-      key: "modality",
-      name: "outputModality",
-      label: "Output modality",
-      value: props.settings.outputModality,
-      open: Option.contains(props.openSelect, "modality"),
-      disabled: locked || modalityItems.length <= 1,
-      items: modalityItems,
-      onOpen: () => props.onOpenSelect("modality"),
-      onClose: props.onCloseSelect,
-      onPick: (value) => props.onPickOutputModality(parseModality(value)),
-    }),
-    KitSelectField(h, {
-      key: "turn-detection",
-      name: "turnDetection",
-      label: "Turn detection",
-      value: props.settings.turnDetection,
-      open: Option.contains(props.openSelect, "turn-detection"),
-      disabled: locked || turnItems.length <= 1,
-      items: turnItems,
-      onOpen: () => props.onOpenSelect("turn-detection"),
-      onClose: props.onCloseSelect,
-      onPick: (value) => props.onPickTurnDetection(parseTurnMode(value)),
-    }),
-    temperatureSection(h, props, locked),
-    toolsSection(h, props, locked),
-    h.div.class("field-group").children(
-      h.label.class("field-label").attr("for", "instructions-input").children("Instructions"),
-      instructionsInput(h, props.settings.instructions, locked, props.onChangeInstructions),
-    ),
-    configureOnceNotice(h, props.capabilities.configureOnce),
-    h.div.class("settings-actions").children(
-      primarySessionButton(h, props),
+    h.div.class("settings-fields").attr("id", "settings-fields").children(
+      h.h2.class("pane-heading").children("Session configuration"),
+      Option.match(props.modelsError, {
+        onNone: () => false as const,
+        onSome: (message) => h.div.class("error-banner").children(message),
+      }),
+      KitSelectField(h, {
+        key: "model",
+        name: "model",
+        label: modelLabel(props.modelsLoading),
+        value: props.settings.model,
+        open: Option.contains(props.openSelect, "model"),
+        disabled: props.connected || props.connecting,
+        items: modelItems,
+        onOpen: () => props.onOpenSelect("model"),
+        onClose: props.onCloseSelect,
+        onPick: props.onPickModel,
+      }),
+      KitSelectField(h, {
+        key: "voice",
+        name: "voice",
+        label: "Voice",
+        value: props.settings.voice,
+        open: Option.contains(props.openSelect, "voice"),
+        disabled: locked,
+        items: voiceItems,
+        onOpen: () => props.onOpenSelect("voice"),
+        onClose: props.onCloseSelect,
+        onPick: props.onPickVoice,
+      }),
+      KitSelectField(h, {
+        key: "modality",
+        name: "outputModality",
+        label: "Output modality",
+        value: props.settings.outputModality,
+        open: Option.contains(props.openSelect, "modality"),
+        disabled: locked || modalityItems.length <= 1,
+        items: modalityItems,
+        onOpen: () => props.onOpenSelect("modality"),
+        onClose: props.onCloseSelect,
+        onPick: (value) => props.onPickOutputModality(parseModality(value)),
+      }),
+      KitSelectField(h, {
+        key: "turn-detection",
+        name: "turnDetection",
+        label: "Turn detection",
+        value: props.settings.turnDetection,
+        open: Option.contains(props.openSelect, "turn-detection"),
+        disabled: locked || turnItems.length <= 1,
+        items: turnItems,
+        onOpen: () => props.onOpenSelect("turn-detection"),
+        onClose: props.onCloseSelect,
+        onPick: (value) => props.onPickTurnDetection(parseTurnMode(value)),
+      }),
+      temperatureSection(h, props, locked),
+      toolsSection(h, props, locked),
+      h.div.class("field-group").children(
+        h.label.class("field-label").attr("for", "instructions-input").children("Instructions"),
+        instructionsInput(h, props.settings.instructions, locked, props.onChangeInstructions),
+      ),
+      configureOnceNotice(h, props.capabilities.configureOnce),
       applySettingsButton(h, props),
+    ),
+    h.div.class("settings-actions").children(
+      Button(h, { onPress: props.onToggleSettings() })
+        .class("btn settings-toggle")
+        .attr("aria-expanded", `${props.settingsOpen}`)
+        .attr("aria-controls", "settings-fields")
+        .children(settingsLabel(props.settingsOpen)),
+      primarySessionButton(h, props),
     ),
   )
 }

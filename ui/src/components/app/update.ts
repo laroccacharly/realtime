@@ -170,9 +170,13 @@ export const update = {
       settings: { ...$.model.settings, instructions: value },
     }),
   ),
+  ToggledSettings: AppDef.update("ToggledSettings", ($) =>
+    $.evolve({ settingsOpen: !$.model.settingsOpen }),
+  ),
   ClickedStartSession: AppDef.update("ClickedStartSession", ($) =>
     $.evolve({
       connecting: true,
+      settingsOpen: false,
       transcripts: [],
       toolCalls: [],
       errors: [],
@@ -191,7 +195,7 @@ export const update = {
     }).run(StopSession.make({})),
   ),
   ClickedApplySettings: AppDef.update("ClickedApplySettings", ($) =>
-    $.run(UpdateSession.make({ settings: $.model.settings })),
+    $.evolve({ settingsOpen: false }).run(UpdateSession.make({ settings: $.model.settings })),
   ),
   UpdatedDraftText: AppDef.update("UpdatedDraftText", ($, { value }) =>
     $.evolve({ draftText: value }),
