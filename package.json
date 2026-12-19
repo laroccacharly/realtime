@@ -21,7 +21,7 @@
     "test:live": "LIVE=1 bun test ./tests/live --timeout 60000",
     "typecheck": "tsc --noEmit",
     "lint": "ts-lint",
-    "release": "git add -A && git commit -m v$npm_package_version && git tag v$npm_package_version && git push origin main v$npm_package_version"
+    "release": "git add -A && git commit -m v$npm_package_version && git tag v$npm_package_version && git push origin master v$npm_package_version"
   },
   "dependencies": {
     "@effect/platform-bun": "4.2.1",
