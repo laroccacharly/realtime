@@ -121,8 +121,8 @@ export const ServerMessage = Schema.Union([
 ])
 export type ServerMessage = typeof ServerMessage.Type
 
-export const ClientMessageJson = ClientMessage.pipe(Schema.toCodecJson, Schema.fromJsonString)
-export const ServerMessageJson = ServerMessage.pipe(Schema.toCodecJson, Schema.fromJsonString)
+const ClientMessageJson = ClientMessage.pipe(Schema.toCodecJson, Schema.fromJsonString)
+const ServerMessageJson = ServerMessage.pipe(Schema.toCodecJson, Schema.fromJsonString)
 
 export const encodeClientMessage = Schema.encodeSync(ClientMessageJson)
 export const decodeClientMessage = Schema.decodeUnknownEffect(ClientMessageJson)

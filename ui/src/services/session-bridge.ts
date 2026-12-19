@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Exit, Layer, Option, PubSub, Ref, Scope, Stream, String } from "effect"
+import { Clock, Context, Effect, Exit, Layer, Option, PubSub, Ref, Result, Scope, Stream, String } from "effect"
 
 import {
   type ClientMessage,
@@ -17,7 +17,7 @@ export type BridgeEvent =
   | { readonly _tag: "BridgeError"; readonly message: string }
   | { readonly _tag: "Disconnected" }
 
-export interface SessionBridgeShape {
+interface SessionBridgeShape {
   readonly events: Stream.Stream<BridgeEvent>
   readonly startSession: (settings: SessionSettings) => Effect.Effect<void>
   readonly updateSession: (settings: SessionSettings) => Effect.Effect<void>
@@ -98,23 +98,18 @@ export class SessionBridge extends Context.Service<SessionBridge, SessionBridgeS
           )
 
         // Reports while audio arrives or plays, so a reply that goes quiet shows in the server log.
-        const reportIfChanged = Effect.fn("SessionBridge.reportIfChanged")(function* (
-          handle: RealtimeSessionHandle,
-          lastRef: Ref.Ref<string>,
-        ): Effect.fn.Return<void> {
-          yield* Effect.sleep(PLAYBACK_REPORT_INTERVAL)
-          const report = yield* audio.report("periodic")
-          const fingerprint = `${report.receivedSec}/${report.playedSec}/${report.stops}/${report.underruns}/${report.contextState}`
-          const last = yield* Ref.getAndSet(lastRef, fingerprint)
-          if (fingerprint === last && report.queuedSec === 0) return
-          yield* handle.send({ type: "playback.report", report }).pipe(Effect.ignore)
-        })
-
         const reportPeriodically = Effect.fn("SessionBridge.reportPeriodically")(function* (
           handle: RealtimeSessionHandle,
         ): Effect.fn.Return<never> {
-          const lastRef = yield* Ref.make("")
-          return yield* reportIfChanged(handle, lastRef).pipe(Effect.forever)
+          let previous = ""
+          while (true) {
+            yield* Effect.sleep(PLAYBACK_REPORT_INTERVAL)
+            const report = yield* audio.report("periodic")
+            const fingerprint = `${report.receivedSec}/${report.playedSec}/${report.stops}/${report.underruns}/${report.contextState}`
+            if (fingerprint === previous && report.queuedSec === 0) continue
+            previous = fingerprint
+            yield* handle.send({ type: "playback.report", report }).pipe(Effect.ignore)
+          }
         })
 
         const truncateInterruptedReply = Effect.fn("SessionBridge.truncateInterruptedReply")(
@@ -154,26 +149,24 @@ export class SessionBridge extends Context.Service<SessionBridge, SessionBridgeS
           yield* audio.resetStats
           yield* audio.warmUp
           const sessionScope = yield* Scope.make()
-          const opened = yield* client.openSession.pipe(
-            Scope.provide(sessionScope),
-            Effect.match({
-              onFailure: (error) => ({ ok: false as const, message: error.message }),
-              onSuccess: (handle) => ({ ok: true as const, handle }),
-            }),
-          )
-
-          if (!opened.ok) {
+          const opened = yield* client.openSession.pipe(Scope.provide(sessionScope), Effect.result)
+          if (Result.isFailure(opened)) {
             yield* Scope.close(sessionScope, Exit.void)
-            yield* publish({ _tag: "BridgeError", message: opened.message })
+            yield* publish({ _tag: "BridgeError", message: opened.failure.message })
             yield* publish({ _tag: "Disconnected" })
             return
           }
 
-          const connection: ActiveConnection = { scope: sessionScope, handle: opened.handle }
+          const handle = opened.success
+          const connection: ActiveConnection = { scope: sessionScope, handle }
           yield* Ref.set(activeRef, Option.some(connection))
 
-          yield* opened.handle.events.pipe(
-            Stream.runForEach((message) => handleServerMessage(opened.handle, message)),
+          const receive = handle.events.pipe(
+            Stream.runForEach((message) => handleServerMessage(handle, message)),
+          )
+          // The reporter must also stop when the remote end closes the stream.
+          yield* Effect.forkChild(reportPeriodically(handle)).pipe(
+            Effect.andThen(receive),
             Effect.catch((error) => publish({ _tag: "BridgeError", message: error.message })),
             Effect.ensuring(
               Effect.gen(function* () {
@@ -189,10 +182,8 @@ export class SessionBridge extends Context.Service<SessionBridge, SessionBridgeS
             Effect.forkIn(sessionScope),
           )
 
-          yield* reportPeriodically(opened.handle).pipe(Effect.forkIn(sessionScope))
-
           const start: ClientMessage = { type: "session.start", settings }
-          yield* opened.handle
+          yield* handle
             .send(playbackRequest(start, audio.supportsOpus))
             .pipe(Effect.catch((error) => publish({ _tag: "BridgeError", message: error.message })))
         })
@@ -218,7 +209,7 @@ export class SessionBridge extends Context.Service<SessionBridge, SessionBridgeS
 
           const micScope = yield* Scope.make()
           yield* Ref.set(micScopeRef, Option.some(micScope))
-          const lastLevelRef = yield* Ref.make(0)
+          let lastLevelAt = 0
 
           yield* publish({ _tag: "MicChanged", active: true })
 
@@ -227,9 +218,8 @@ export class SessionBridge extends Context.Service<SessionBridge, SessionBridgeS
               Effect.gen(function* () {
                 yield* sendToActive({ type: "audio.append", audio: base64 })
                 const now = yield* Clock.currentTimeMillis
-                const previous = yield* Ref.get(lastLevelRef)
-                if (now - previous >= 80) {
-                  yield* Ref.set(lastLevelRef, now)
+                if (now - lastLevelAt >= 80) {
+                  lastLevelAt = now
                   yield* publish({ _tag: "MicLevel", level })
                 }
               }),

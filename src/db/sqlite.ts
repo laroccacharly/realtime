@@ -94,9 +94,10 @@ const ensureParentDirectory = Effect.fn("db.ensureParentDirectory")(function* (
   yield* fs.makeDirectory(paths.dirname(filename), { recursive: true }).pipe(Effect.orDie)
 })
 
-const openMigratedSqlite = (filename: string) =>
+export const makeDbLayer = (dbPath?: string) =>
   Layer.effectContext(
     Effect.gen(function* () {
+      const filename = dbPath ?? (yield* Paths).dbPath
       yield* ensureParentDirectory(filename)
       const client = yield* SqliteClient.make({ filename, create: true })
       yield* runMigrations.pipe(Effect.provideService(SqlClient.SqlClient, client))
@@ -105,19 +106,3 @@ const openMigratedSqlite = (filename: string) =>
       )
     }),
   ).pipe(Layer.provide(Reactivity.layer))
-
-export const makeDbLayer = (filename: string) => openMigratedSqlite(filename)
-
-export const defaultDbLayer = Layer.effectContext(
-  Effect.gen(function* () {
-    const paths = yield* Paths
-    yield* ensureParentDirectory(paths.dbPath)
-    const client = yield* SqliteClient.make({ filename: paths.dbPath, create: true })
-    yield* runMigrations.pipe(Effect.provideService(SqlClient.SqlClient, client))
-    return Context.make(SqliteClient.SqliteClient, client).pipe(
-      Context.add(SqlClient.SqlClient, client),
-    )
-  }),
-).pipe(Layer.provide(Reactivity.layer))
-
-export const memoryDbLayer = openMigratedSqlite(":memory:")

@@ -28,7 +28,7 @@ export const hasApiKey = resolveApiKey.pipe(
   Effect.catchTag("MissingApiKeyError", () => Effect.succeed(false)),
 )
 
-export interface OpenRouterConfigShape {
+interface OpenRouterConfigShape {
   readonly origin: string
 }
 

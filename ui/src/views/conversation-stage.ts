@@ -16,7 +16,7 @@ import { MAX_IMAGE_BYTES } from "../constants.ts"
 import { formatDuration, formatTimestamp, formatUsageSummary } from "./format.ts"
 import { mergeTimeline } from "./timeline.ts"
 
-export interface ConversationStageProps<M> {
+interface ConversationStageProps<M> {
   readonly connected: boolean
   readonly connecting: boolean
   readonly micActive: boolean

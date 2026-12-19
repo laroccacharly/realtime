@@ -22,13 +22,11 @@ export class OpenRouterModelsError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-export const RealtimeClientErrorReason = Schema.Literals([
+const RealtimeClientErrorReason = Schema.Literals([
   "unreachable",
-  "server",
   "socket",
   "protocol",
 ])
-export type RealtimeClientErrorReason = typeof RealtimeClientErrorReason.Type
 
 export class RealtimeClientError extends Schema.TaggedError<
   RealtimeClientError,

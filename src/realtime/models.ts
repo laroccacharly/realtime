@@ -37,7 +37,7 @@ const modalityTypes = (modalities: ReadonlyArray<typeof Modality.Type>): Readonl
   Array.map(modalities, (modality) => modality.type)
 
 // Native-protocol models (GPT-Live, Scribe, Inworld) need their own event codecs.
-export const speaksOpenAiRealtime = (raw: RawModel): boolean =>
+const speaksOpenAiRealtime = (raw: RawModel): boolean =>
   Array.some(raw.endpoints, (endpoint) => endpoint.event_schema === OPENAI_REALTIME_EVENT_SCHEMA)
 
 const optionalDescription = (
@@ -83,7 +83,7 @@ const ErrorEnvelope = Schema.fromJsonString(
   }),
 )
 
-export interface OpenRouterModelsShape {
+interface OpenRouterModelsShape {
   readonly list: Effect.Effect<
     ReadonlyArray<RealtimeModel>,
     MissingApiKeyError | OpenRouterModelsError

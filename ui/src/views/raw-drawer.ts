@@ -5,7 +5,7 @@ import { Button, Drawer, Input } from "effect/ui/kit"
 import type { RawEventEntry } from "#shared"
 import { formatTimestamp } from "./format.ts"
 
-export interface RawDrawerProps<M> {
+interface RawDrawerProps<M> {
   readonly open: boolean
   readonly events: ReadonlyArray<RawEventEntry>
   readonly filter: string

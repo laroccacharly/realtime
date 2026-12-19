@@ -7,7 +7,7 @@ export interface SelectOption {
   readonly label: string
 }
 
-export interface KitSelectFieldProps<M> {
+interface KitSelectFieldProps<M> {
   readonly key: string
   readonly name: string
   readonly label: string

@@ -4,22 +4,25 @@ import { AUDIO_SAMPLE_RATE } from "#shared"
 
 const BYTES_PER_SECOND = AUDIO_SAMPLE_RATE * 2
 
+interface AudioTurn {
+  readonly itemId: string
+  readonly deltas: number
+  readonly audioSec: number
+  readonly firstAtMs: number
+  readonly lastAtMs: number
+  readonly maxGapMs: number
+}
+
 export interface SessionTelemetry {
   readonly audioDeltasIn: number
   readonly audioSentSec: number
-  readonly audioBytesSent: number
   readonly maxUpstreamGapMs: number
   readonly maxFrameHandleMs: number
   readonly clientAppendsIn: number
-  readonly turnItemId: Option.Option<string>
-  readonly turnDeltas: number
-  readonly turnAudioSec: number
-  readonly turnFirstAtMs: Option.Option<number>
-  readonly turnLastAtMs: Option.Option<number>
-  readonly turnMaxGapMs: number
+  readonly turn: Option.Option<AudioTurn>
 }
 
-export interface AudioTurnSummary {
+interface AudioTurnSummary {
   readonly itemId: string
   readonly audioSec: number
   readonly deltas: number
@@ -29,7 +32,7 @@ export interface AudioTurnSummary {
   readonly maxHandleMs: number
 }
 
-export interface ServerReportSnapshot {
+interface ServerReportSnapshot {
   readonly serverSentSec: number
   readonly serverInFlightSec: number
   readonly serverDeltas: number
@@ -41,16 +44,10 @@ export interface ServerReportSnapshot {
 export const initialSessionTelemetry = (): SessionTelemetry => ({
   audioDeltasIn: 0,
   audioSentSec: 0,
-  audioBytesSent: 0,
   maxUpstreamGapMs: 0,
   maxFrameHandleMs: 0,
   clientAppendsIn: 0,
-  turnItemId: Option.none(),
-  turnDeltas: 0,
-  turnAudioSec: 0,
-  turnFirstAtMs: Option.none(),
-  turnLastAtMs: Option.none(),
-  turnMaxGapMs: 0,
+  turn: Option.none(),
 })
 
 const base64PaddingBytes = (base64: string): number => {
@@ -66,14 +63,6 @@ export const pcmBase64DurationSec = (base64: string): number => {
   return bytes / BYTES_PER_SECOND
 }
 
-const gapFromPrevious = (sameTurn: boolean, lastAtMs: Option.Option<number>, nowMs: number): number => {
-  if (!sameTurn) return 0
-  return Option.match(lastAtMs, {
-    onNone: () => 0,
-    onSome: (previous) => Number.max(0, Math.round(nowMs - previous)),
-  })
-}
-
 export const recordAudioDelta = (
   state: SessionTelemetry,
   itemId: string,
@@ -81,32 +70,25 @@ export const recordAudioDelta = (
   nowMs: number,
 ): SessionTelemetry => {
   const durationSec = pcmBase64DurationSec(base64Delta)
-  const sameTurn = Option.contains(state.turnItemId, itemId)
-  const gapMs = gapFromPrevious(sameTurn, state.turnLastAtMs, nowMs)
-  if (sameTurn) {
-    return {
-      ...state,
-      audioDeltasIn: state.audioDeltasIn + 1,
-      audioSentSec: state.audioSentSec + durationSec,
-      audioBytesSent: state.audioBytesSent + base64Delta.length,
-      maxUpstreamGapMs: Number.max(state.maxUpstreamGapMs, gapMs),
-      turnDeltas: state.turnDeltas + 1,
-      turnAudioSec: state.turnAudioSec + durationSec,
-      turnLastAtMs: Option.some(nowMs),
-      turnMaxGapMs: Number.max(state.turnMaxGapMs, gapMs),
+  const previous = Option.getOrUndefined(state.turn)
+  let turn: AudioTurn
+  if (previous?.itemId !== itemId) {
+    turn = { itemId, deltas: 1, audioSec: durationSec, firstAtMs: nowMs, lastAtMs: nowMs, maxGapMs: 0 }
+  } else {
+    turn = {
+      ...previous,
+      deltas: previous.deltas + 1,
+      audioSec: previous.audioSec + durationSec,
+      lastAtMs: nowMs,
+      maxGapMs: Number.max(previous.maxGapMs, Math.round(nowMs - previous.lastAtMs)),
     }
   }
   return {
     ...state,
     audioDeltasIn: state.audioDeltasIn + 1,
     audioSentSec: state.audioSentSec + durationSec,
-    audioBytesSent: state.audioBytesSent + base64Delta.length,
-    turnItemId: Option.some(itemId),
-    turnDeltas: 1,
-    turnAudioSec: durationSec,
-    turnFirstAtMs: Option.some(nowMs),
-    turnLastAtMs: Option.some(nowMs),
-    turnMaxGapMs: 0,
+    maxUpstreamGapMs: Number.max(state.maxUpstreamGapMs, turn.maxGapMs),
+    turn: Option.some(turn),
   }
 }
 
@@ -130,23 +112,16 @@ export const summarizeAudioTurn = (
   state: SessionTelemetry,
   itemId: string,
 ): Option.Option<AudioTurnSummary> => {
-  if (!Option.contains(state.turnItemId, itemId) || state.turnDeltas === 0) return Option.none()
-  const wallMs = Option.match(state.turnFirstAtMs, {
-    onNone: () => 0,
-    onSome: (first) =>
-      Option.match(state.turnLastAtMs, {
-        onNone: () => 0,
-        onSome: (last) => Number.max(0, last - first),
-      }),
-  })
-  const wallSec = wallMs / 1000
+  if (Option.isNone(state.turn) || state.turn.value.itemId !== itemId) return Option.none()
+  const turn = state.turn.value
+  const wallSec = Number.max(0, turn.lastAtMs - turn.firstAtMs) / 1000
   return Option.some({
     itemId,
-    audioSec: Number.round(state.turnAudioSec, 2),
-    deltas: state.turnDeltas,
+    audioSec: Number.round(turn.audioSec, 2),
+    deltas: turn.deltas,
     wallSec: Number.round(wallSec, 2),
-    realtimeRatio: Number.round(ratioFor(state.turnAudioSec, wallSec), 2),
-    maxGapMs: state.turnMaxGapMs,
+    realtimeRatio: Number.round(ratioFor(turn.audioSec, wallSec), 2),
+    maxGapMs: turn.maxGapMs,
     maxHandleMs: state.maxFrameHandleMs,
   })
 }

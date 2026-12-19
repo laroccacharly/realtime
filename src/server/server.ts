@@ -8,7 +8,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import { RealtimeApi, SERVICE_NAME } from "#shared"
 import { BunBuild } from "../adapters/bun-build.ts"
 import { COMPRESSION, SERVER_HOST, SERVER_PORT, SERVER_PORT_ENV } from "../constants.ts"
-import { SessionStore, defaultDbLayer, makeDbLayer } from "../db/index.ts"
+import { SessionStore, makeDbLayer } from "../db/index.ts"
 import { OpenRouterConfig, OpenRouterModels } from "../realtime/index.ts"
 import { ActiveSessionCounter, realtimeHandlers } from "./handlers.ts"
 import { hostGuardMiddleware } from "./host-guard.ts"
@@ -30,7 +30,7 @@ const coreServicesLayer = Layer.mergeAll(
 
 const uiBuildLayer = Layer.effectDiscard(buildUi).pipe(Layer.provide(BunBuild.layer))
 
-export interface ServerOptions {
+interface ServerOptions {
   readonly port?: number
   readonly dbPath?: string
   readonly skipUiBuild?: boolean
@@ -41,13 +41,8 @@ const routesFor = (skipUiBuild: boolean) => {
   return allRoutes.pipe(Layer.provideMerge(uiBuildLayer))
 }
 
-const dbLayerFor = (dbPath?: string) => {
-  if (dbPath === undefined) return defaultDbLayer
-  return makeDbLayer(dbPath)
-}
-
 export const testServerLayer = (options: ServerOptions = {}) => {
-  const services = coreServicesLayer.pipe(Layer.provideMerge(dbLayerFor(options.dbPath)))
+  const services = coreServicesLayer.pipe(Layer.provideMerge(makeDbLayer(options.dbPath)))
   return HttpRouter.serve(routesFor(options.skipUiBuild ?? false), { disableLogger: true }).pipe(
     Layer.provideMerge(BunHttpServer.layer({ hostname: SERVER_HOST, port: options.port ?? 0 })),
     Layer.provideMerge(services),
@@ -75,7 +70,7 @@ const configuredHttpServer = BunHttpServer.layerConfig({
 
 // A fixed port, so the Tailscale serve mapping keeps pointing at it across restarts.
 export const registeredServerLayer = (options: { readonly skipUiBuild?: boolean } = {}) => {
-  const services = coreServicesLayer.pipe(Layer.provideMerge(defaultDbLayer))
+  const services = coreServicesLayer.pipe(Layer.provideMerge(makeDbLayer()))
   return registerLayer.pipe(
     Layer.provide(
       HttpRouter.serve(routesFor(options.skipUiBuild ?? false), {

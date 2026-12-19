@@ -31,7 +31,7 @@ const pwRecordCommand = (mic: Option.Option<string>) =>
     },
   )
 
-export interface MicrophoneShape {
+interface MicrophoneShape {
   readonly chunks: (mic: Option.Option<string>) => Stream.Stream<Uint8Array, MicrophoneError>
 }
 

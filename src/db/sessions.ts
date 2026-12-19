@@ -120,14 +120,14 @@ const toSqlBool = (value: boolean): number => {
   return 0
 }
 
-export interface CreateSessionInput {
+interface CreateSessionInput {
   readonly id: string
   readonly settings: SessionSettings
   readonly startedAt: string
   readonly usage: SessionUsage
 }
 
-export interface FinishSessionInput {
+interface FinishSessionInput {
   readonly id: string
   readonly endedAt: string
   readonly closeCode: number
@@ -135,7 +135,7 @@ export interface FinishSessionInput {
   readonly usage: SessionUsage
 }
 
-export interface SessionStoreShape {
+interface SessionStoreShape {
   readonly createSession: (input: CreateSessionInput) => Effect.Effect<void>
   readonly updateSettings: (id: string, settings: SessionSettings) => Effect.Effect<void>
   readonly updateUsage: (id: string, usage: SessionUsage) => Effect.Effect<void>
@@ -257,23 +257,27 @@ export class SessionStore extends Context.Service<SessionStore, SessionStoreShap
         `.pipe(Effect.orDie)
       })
 
+      const sessionSummary = sql`
+        SELECT
+          s.id,
+          s.model,
+          s.settings_json,
+          s.started_at,
+          s.ended_at,
+          s.close_code,
+          s.close_reason,
+          s.usage_json,
+          (SELECT COUNT(*) FROM transcript_items t WHERE t.session_id = s.id) AS transcript_count,
+          (SELECT COUNT(*) FROM tool_calls tc WHERE tc.session_id = s.id) AS tool_call_count,
+          (SELECT COUNT(*) FROM session_errors e WHERE e.session_id = s.id) AS error_count
+        FROM sessions s
+      `
+
       const listSessions = Effect.fn("SessionStore.listSessions")(
         function* (limit = DEFAULT_SESSION_LIMIT) {
           const safeLimit = Number.clamp(Math.floor(limit), { minimum: 1, maximum: 200 })
           const rows = yield* sql`
-            SELECT
-              s.id,
-              s.model,
-              s.settings_json,
-              s.started_at,
-              s.ended_at,
-              s.close_code,
-              s.close_reason,
-              s.usage_json,
-              (SELECT COUNT(*) FROM transcript_items t WHERE t.session_id = s.id) AS transcript_count,
-              (SELECT COUNT(*) FROM tool_calls tc WHERE tc.session_id = s.id) AS tool_call_count,
-              (SELECT COUNT(*) FROM session_errors e WHERE e.session_id = s.id) AS error_count
-            FROM sessions s
+            ${sessionSummary}
             ORDER BY s.started_at DESC, s.rowid DESC
             LIMIT ${safeLimit}
           `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(SessionRow))))
@@ -287,19 +291,7 @@ export class SessionStore extends Context.Service<SessionStore, SessionStoreShap
         id: string,
       ): Effect.fn.Return<SessionDetail, SessionNotFoundError> {
           const rows = yield* sql`
-            SELECT
-              s.id,
-              s.model,
-              s.settings_json,
-              s.started_at,
-              s.ended_at,
-              s.close_code,
-              s.close_reason,
-              s.usage_json,
-              (SELECT COUNT(*) FROM transcript_items t WHERE t.session_id = s.id) AS transcript_count,
-              (SELECT COUNT(*) FROM tool_calls tc WHERE tc.session_id = s.id) AS tool_call_count,
-              (SELECT COUNT(*) FROM session_errors e WHERE e.session_id = s.id) AS error_count
-            FROM sessions s
+            ${sessionSummary}
             WHERE s.id = ${id}
           `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(SessionRow))), Effect.orDie)
 

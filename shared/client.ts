@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Schema, type Scope, Stream, String } from "effect"
+import { Cause, Context, Effect, Layer, Schema, type Scope, Stream, String } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Socket } from "effect/socket"
@@ -25,7 +25,7 @@ export interface RealtimeSessionHandle {
   readonly close: Effect.Effect<void>
 }
 
-export interface RealtimeClientShape {
+interface RealtimeClientShape {
   readonly baseUrl: Effect.Effect<string, RealtimeClientError>
   readonly health: Effect.Effect<Health, RealtimeClientError>
   readonly models: Effect.Effect<
@@ -41,7 +41,7 @@ export interface RealtimeClientShape {
   readonly openSession: Effect.Effect<RealtimeSessionHandle, RealtimeClientError, Scope.Scope>
 }
 
-export const toWebSocketUrl = (httpUrl: string, path: string): string => {
+const toWebSocketUrl = (httpUrl: string, path: string): string => {
   const url = new URL(path, httpUrl)
   if (url.protocol === "https:") {
     url.protocol = "wss:"
@@ -105,31 +105,20 @@ const openTypedSession = Effect.fn("RealtimeClient.openTypedSession")(function* 
     .write(new Socket.CloseEvent(1000, "client_closed"))
     .pipe(Effect.ignore)
 
-  const readBatch: Effect.Effect<
-    Option.Option<readonly [ReadonlyArray<ServerMessage>, boolean]>,
-    RealtimeClientError
-  > = pull.pipe(
-    Effect.flatMap((frames) => Effect.forEach(frames, decodeFrame, { concurrency: 1 })),
-    Effect.map((decoded) => Option.some([decoded, false] as const)),
-    Effect.catch((error) => {
-      if (Socket.isSocketError(error)) {
-        if (isNormalClose(error)) {
-          return Effect.succeedNone
-        }
+  const events = Stream.fromIterableEffectRepeat(
+    pull.pipe(
+      Effect.catch((error): Effect.Effect<never, Cause.Done | RealtimeClientError> => {
+        if (isNormalClose(error)) return Cause.done()
         return Effect.fail(
           new RealtimeClientError({
             reason: "socket",
             message: `WebSocket closed: ${error.message}`,
           }),
         )
-      }
-      return Effect.fail(error)
-    }),
+      }),
+      Effect.flatMap((frames) => Effect.forEach(frames, decodeFrame, { concurrency: 1 })),
+    ),
   )
-
-  const events = Stream.unfold(false, () =>
-    readBatch.pipe(Effect.map(Option.getOrUndefined)),
-  ).pipe(Stream.flatMap((batch) => Stream.fromIterable(batch)))
 
   return { send, events, close }
 })
@@ -174,15 +163,15 @@ export class RealtimeClient extends Context.Service<RealtimeClient, RealtimeClie
         const context = yield* Effect.context<R>()
         const baseUrl = resolveBaseUrl(baseUrlInput).pipe(Effect.provideContext(context))
 
+        const apiClient = baseUrl.pipe(Effect.flatMap((url) => makeApiFor(http, url)))
+
         const health: RealtimeClientShape["health"] = Effect.gen(function* () {
-          const url = yield* baseUrl
-          const api = yield* makeApiFor(http, url)
+          const api = yield* apiClient
           return yield* api.realtime.health().pipe(Effect.mapError(mapTransportError("health check failed")))
         })
 
         const models: RealtimeClientShape["models"] = Effect.gen(function* () {
-          const url = yield* baseUrl
-          const api = yield* makeApiFor(http, url)
+          const api = yield* apiClient
           return yield* api.realtime.models().pipe(
             Effect.mapError((error) => {
               if (Schema.is(MissingApiKeyError)(error) || Schema.is(OpenRouterModelsError)(error)) {
@@ -196,18 +185,15 @@ export class RealtimeClient extends Context.Service<RealtimeClient, RealtimeClie
         const listSessions = Effect.fn("RealtimeClient.listSessions")(function* (
           limit?: number,
         ): Effect.fn.Return<ReadonlyArray<SessionSummary>, RealtimeClientError> {
-          const url = yield* baseUrl
-          const api = yield* makeApiFor(http, url)
-          return yield* api.realtime
-            .listSessions({ query: listSessionsQuery(limit) })
+          const api = yield* apiClient
+          return yield* api.realtime.listSessions({ query: listSessionsQuery(limit) })
             .pipe(Effect.mapError(mapTransportError("listing sessions failed")))
         })
 
         const getSession = Effect.fn("RealtimeClient.getSession")(function* (
           id: string,
         ): Effect.fn.Return<SessionDetail, RealtimeClientError | SessionNotFoundError> {
-          const url = yield* baseUrl
-          const api = yield* makeApiFor(http, url)
+          const api = yield* apiClient
           return yield* api.realtime.getSession({ params: { id } }).pipe(
             Effect.mapError((error) => {
               if (Schema.is(SessionNotFoundError)(error)) {

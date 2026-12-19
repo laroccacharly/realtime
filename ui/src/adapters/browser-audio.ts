@@ -2,11 +2,10 @@ import { Clock, Context, Effect, Layer, Number, Option, Queue, Scope, Stream } f
 
 import {
   MAX_RECORDED_CONTEXT_STATES,
-  TARGET_SAMPLE_RATE,
   WORKLET_URL,
 } from "../constants.ts"
 import { createDecoder, type OpusDecoderHandle } from "libopus-wasm"
-import { OPUS_FRAME_SAMPLES, OPUS_PACKET_BYTES, OPUS_RATE, type PlaybackReport, type ServerMessage } from "#shared"
+import { AUDIO_SAMPLE_RATE, OPUS_FRAME_SAMPLES, OPUS_PACKET_BYTES, OPUS_RATE, type PlaybackReport, type ServerMessage } from "#shared"
 import { BrowserAudioError } from "../errors.ts"
 import {
   clearActivePlayback,
@@ -14,17 +13,17 @@ import {
   schedulePlaybackChunk,
 } from "./playback-schedule.ts"
 
-export interface MicChunk {
+interface MicChunk {
   readonly base64: string
   readonly level: number
 }
 
-export interface PlaybackPosition {
+interface PlaybackPosition {
   readonly itemId: string
   readonly audioEndMs: number
 }
 
-export interface BrowserAudioShape {
+interface BrowserAudioShape {
   // Creates and resumes the audio context; call it from a user action, before any audio arrives.
   readonly warmUp: Effect.Effect<void>
   readonly resetStats: Effect.Effect<void>
@@ -205,7 +204,7 @@ const makePlayer = (shared: SharedContext) => {
 
     const context = shared.get()
     void resumeIfSuspended(context)
-    const buffer = context.createBuffer(1, samples.length, TARGET_SAMPLE_RATE)
+    const buffer = context.createBuffer(1, samples.length, AUDIO_SAMPLE_RATE)
     const channel = buffer.getChannelData(0)
     for (let i = 0; i < samples.length; i++) {
       channel[i] = (samples[i] ?? 0) / 32768
@@ -328,20 +327,16 @@ export class BrowserAudio extends Context.Service<BrowserAudio, BrowserAudioShap
       }).pipe(Effect.ignore),
       micChunks: makeMicStream(shared),
       supportsOpus: Option.isSome(decoder) && typeof Uint8Array.fromBase64 === "function",
-      enqueueAudio: ({ itemId, delta, opus, sentAtMs }) =>
-        Clock.currentTimeMillis.pipe(
-          Effect.flatMap((wallNowMs) =>
-            Effect.sync(() => {
-              if (opus !== undefined && Option.isSome(decoder)) {
-                player.enqueue(itemId, decodeOpus(decoder.value, delta, opus), wallNowMs, sentAtMs)
-                opusChunks += 1
-                return
-              }
-              player.enqueue(itemId, base64ToInt16(delta), wallNowMs, sentAtMs)
-            }),
-          ),
-        ),
-      stopPlayback: Effect.sync(() => player.stop()),
+      enqueueAudio: Effect.fnUntraced(function* ({ itemId, delta, opus, sentAtMs }) {
+        const wallNowMs = yield* Clock.currentTimeMillis
+        if (opus !== undefined && Option.isSome(decoder)) {
+          player.enqueue(itemId, decodeOpus(decoder.value, delta, opus), wallNowMs, sentAtMs)
+          opusChunks += 1
+          return
+        }
+        player.enqueue(itemId, base64ToInt16(delta), wallNowMs, sentAtMs)
+      }),
+      stopPlayback: Effect.sync(player.stop),
     })
   }))
 }

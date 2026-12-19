@@ -49,6 +49,13 @@ describe("server audio telemetry", () => {
     expect(report.serverInFlightSec).toBe(0.8)
     expect(report.serverDeltas).toBe(3)
     expect(report.clientAppends).toBe(1)
+
+    state = recordAudioDelta(state, "item-2", chunk, 9000)
+    expect(summarizeAudioTurn(state, "item-1")).toEqual(Option.none())
+    expect(Option.getOrThrow(summarizeAudioTurn(state, "item-2"))).toMatchObject({
+      audioSec: 0.4, deltas: 1, wallSec: 0, maxGapMs: 0, realtimeRatio: 0,
+    })
+    expect(snapshotForReport(state, 1.2)).toMatchObject({ serverSentSec: 1.6, serverMaxGapMs: 300 })
   })
 })
 

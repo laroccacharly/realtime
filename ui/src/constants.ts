@@ -1,4 +1,3 @@
-export const TARGET_SAMPLE_RATE = 24_000
 // The cushion a reply starts with; doubles up to MAX_PLAYBACK_PREBUFFER_SEC after mid-reply underruns.
 export const PLAYBACK_PREBUFFER_SEC = 0.15
 export const MAX_PLAYBACK_PREBUFFER_SEC = 0.8

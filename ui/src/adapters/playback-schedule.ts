@@ -6,7 +6,7 @@ import {
   PLAYBACK_PREBUFFER_SEC,
 } from "../constants.ts"
 
-export interface PlaybackScheduleState {
+interface PlaybackScheduleState {
   readonly nextStartTime: number
   readonly currentItemId: Option.Option<string>
   readonly currentItemStartTime: number
@@ -19,7 +19,7 @@ export interface PlaybackScheduleState {
   readonly maxTransitJitterMs: number
 }
 
-export interface ScheduleChunkInput {
+interface ScheduleChunkInput {
   readonly itemId: string
   readonly durationSec: number
   readonly contextNowSec: number
@@ -40,56 +40,13 @@ export const initialPlaybackSchedule = (): PlaybackScheduleState => ({
   maxTransitJitterMs: 0,
 })
 
-const nextPrebufferSec = (current: number, underran: boolean): number => {
-  if (!underran) return current
-  return Number.min(MAX_PLAYBACK_PREBUFFER_SEC, Number.round(current * 2, 3))
-}
-
-const nextStartAt = (
-  runningDry: boolean,
-  contextNowSec: number,
-  prebufferSec: number,
-  nextStartTime: number,
-): number => {
-  if (runningDry) return contextNowSec + prebufferSec
-  return nextStartTime
-}
-
-const nextItemStartTime = (sameItem: boolean, current: number, startAt: number): number => {
-  if (sameItem) return current
-  return startAt
-}
-
-const chunkGapFrom = (
-  sameItem: boolean,
-  lastChunkAtMs: Option.Option<number>,
-  wallNowMs: number,
-): number => {
-  if (!sameItem) return 0
-  return Option.match(lastChunkAtMs, {
-    onNone: () => 0,
-    onSome: (previous) => Number.max(0, Math.round(wallNowMs - previous)),
-  })
-}
-
-const nextUnderrunCount = (current: number, underran: boolean): number => {
-  if (underran) return current + 1
-  return current
-}
-
 const nextTransitMetrics = (
   state: PlaybackScheduleState,
   wallNowMs: number,
   sentAtMs?: number,
-): {
-  readonly minTransitOffsetMs: Option.Option<number>
-  readonly maxTransitJitterMs: number
-} => {
+): Pick<PlaybackScheduleState, "minTransitOffsetMs" | "maxTransitJitterMs"> => {
   if (sentAtMs === undefined) {
-    return {
-      minTransitOffsetMs: state.minTransitOffsetMs,
-      maxTransitJitterMs: state.maxTransitJitterMs,
-    }
+    return { minTransitOffsetMs: state.minTransitOffsetMs, maxTransitJitterMs: state.maxTransitJitterMs }
   }
   const offset = wallNowMs - sentAtMs
   const minOffset = Option.match(state.minTransitOffsetMs, {
@@ -110,11 +67,23 @@ export const schedulePlaybackChunk = (
   const sameItem = Option.contains(state.currentItemId, input.itemId)
   const runningDry = state.nextStartTime <= input.contextNowSec + MIN_SCHEDULE_LEAD_SEC
   const underran = sameItem && state.nextStartTime > 0 && runningDry
-  const prebufferSec = nextPrebufferSec(state.prebufferSec, underran)
-  const startAt = nextStartAt(runningDry, input.contextNowSec, prebufferSec, state.nextStartTime)
-  const currentItemStartTime = nextItemStartTime(sameItem, state.currentItemStartTime, startAt)
-  const chunkGapMs = chunkGapFrom(sameItem, state.lastChunkAtMs, input.wallNowMs)
-  const transit = nextTransitMetrics(state, input.wallNowMs, input.sentAtMs)
+  let prebufferSec = state.prebufferSec
+  let underruns = state.underruns
+  if (underran) {
+    prebufferSec = Number.min(MAX_PLAYBACK_PREBUFFER_SEC, Number.round(prebufferSec * 2, 3))
+    underruns += 1
+  }
+
+  let startAt = state.nextStartTime
+  if (runningDry) startAt = input.contextNowSec + prebufferSec
+  let currentItemStartTime = startAt
+  let maxChunkGapMs = state.maxChunkGapMs
+  if (sameItem) {
+    currentItemStartTime = state.currentItemStartTime
+    if (Option.isSome(state.lastChunkAtMs)) {
+      maxChunkGapMs = Number.max(maxChunkGapMs, Math.round(input.wallNowMs - state.lastChunkAtMs.value))
+    }
+  }
 
   return {
     startAt,
@@ -124,11 +93,10 @@ export const schedulePlaybackChunk = (
       currentItemStartTime,
       prebufferSec,
       chunks: state.chunks + 1,
-      underruns: nextUnderrunCount(state.underruns, underran),
+      underruns,
       lastChunkAtMs: Option.some(input.wallNowMs),
-      maxChunkGapMs: Number.max(state.maxChunkGapMs, chunkGapMs),
-      minTransitOffsetMs: transit.minTransitOffsetMs,
-      maxTransitJitterMs: transit.maxTransitJitterMs,
+      maxChunkGapMs,
+      ...nextTransitMetrics(state, input.wallNowMs, input.sentAtMs),
     },
   }
 }

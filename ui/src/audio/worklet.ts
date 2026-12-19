@@ -1,4 +1,5 @@
-const TARGET_RATE = 24_000
+import { AUDIO_SAMPLE_RATE } from "#shared/constants"
+
 const CHUNK_SAMPLES = 2400
 
 declare class AudioWorkletProcessor {
@@ -36,7 +37,7 @@ class Pcm24kProcessor extends AudioWorkletProcessor {
       return true
     }
 
-    const ratio = sampleRate / TARGET_RATE
+    const ratio = sampleRate / AUDIO_SAMPLE_RATE
     while (this.srcPos < channel.length) {
       const idx = Math.floor(this.srcPos)
       const frac = this.srcPos - idx

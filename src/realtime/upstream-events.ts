@@ -19,7 +19,7 @@ import {
   recordFrameHandleMs,
   summarizeAudioTurn,
 } from "./telemetry.ts"
-import { runToolsAndReply } from "./tool-runner.ts"
+import { recordToolCall, runToolsAndReply } from "./tool-runner.ts"
 import { upsertAndSendTranscript } from "./transcript.ts"
 
 const optionalAudioStart = (audioStartMs?: number): { readonly audioStartMs?: number } => {
@@ -153,8 +153,7 @@ const onResponseDone = Effect.fn("realtime.onResponseDone")(function* (
 
   for (const dropped of result.dropped) {
     const record = toToolCallRecord(dropped, "cancelled", Option.none(), Option.some(timestamp))
-    yield* io.store.upsertToolCall(bridge.sessionId, record)
-    yield* io.sendToClient({ type: "tool.call", call: record })
+    yield* recordToolCall(io, bridge, record)
   }
 
   if (result.runnable.length > 0) {
@@ -183,7 +182,7 @@ const onError = Effect.fn("realtime.onError")(function* (
   yield* io.sendToClient({ type: "error", error: record })
 })
 
-export const handleParsedEvent = Effect.fn("realtime.handleParsedEvent")(function* (
+const handleParsedEvent = Effect.fn("realtime.handleParsedEvent")(function* (
   io: SessionIo,
   bridge: ActiveBridge,
   event: OpenRouterServerEvent,
@@ -256,7 +255,7 @@ export const handleParsedEvent = Effect.fn("realtime.handleParsedEvent")(functio
         }
       }),
     ),
-    Match.when({ type: "response.output_audio_transcript.delta" }, (ev) =>
+    Match.whenOr({ type: "response.output_audio_transcript.delta" }, { type: "response.output_text.delta" }, (ev) =>
       upsertAndSendTranscript(io, bridge, {
         id: ev.item_id,
         role: "assistant",
@@ -265,33 +264,18 @@ export const handleParsedEvent = Effect.fn("realtime.handleParsedEvent")(functio
         timestamp,
       }),
     ),
-    Match.when({ type: "response.output_text.delta" }, (ev) =>
-      upsertAndSendTranscript(io, bridge, {
+    Match.whenOr({ type: "response.output_audio_transcript.done" }, { type: "response.output_text.done" }, (ev) => {
+      let text
+      if (ev.type === "response.output_text.done") text = ev.text
+      else text = ev.transcript
+      return upsertAndSendTranscript(io, bridge, {
         id: ev.item_id,
         role: "assistant",
-        delta: ev.delta,
-        status: "streaming",
-        timestamp,
-      }),
-    ),
-    Match.when({ type: "response.output_audio_transcript.done" }, (ev) =>
-      upsertAndSendTranscript(io, bridge, {
-        id: ev.item_id,
-        role: "assistant",
-        ...optionalFullText(ev.transcript),
+        ...optionalFullText(text),
         status: "done",
         timestamp,
-      }),
-    ),
-    Match.when({ type: "response.output_text.done" }, (ev) =>
-      upsertAndSendTranscript(io, bridge, {
-        id: ev.item_id,
-        role: "assistant",
-        ...optionalFullText(ev.text),
-        status: "done",
-        timestamp,
-      }),
-    ),
+      })
+    }),
     Match.when({ type: "response.function_call_arguments.done" }, (ev) => onResponseFunctionCallArgumentsDone(io, bridge, ev, timestamp)),
     Match.when({ type: "openrouter.tool_call.cancelled" }, (ev) => onOpenrouterToolCallCancelled(io, bridge, ev, timestamp)),
     Match.when({ type: "response.done" }, (ev) => onResponseDone(io, bridge, ev, timestamp)),

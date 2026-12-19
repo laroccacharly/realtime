@@ -11,7 +11,7 @@ import {
 import { formatCost, formatDateTime, formatTimestamp, formatUsageSummary } from "./format.ts"
 import { mergeTimeline } from "./timeline.ts"
 
-export interface HistoryPanelProps<M> {
+interface HistoryPanelProps<M> {
   readonly sessions: ReadonlyArray<SessionSummary>
   readonly loading: boolean
   readonly selectedId: Option.Option<string>

@@ -27,7 +27,7 @@ const imageLabelFor = (text?: string): string => {
 export const handleBridgeMessage = Effect.fn("realtime.handleBridgeMessage")(function* (
   io: SessionIo,
   bridge: ActiveBridge,
-  message: Exclude<ClientMessage, { readonly type: "session.start" | "session.stop" }>,
+  message: Exclude<ClientMessage, { readonly type: "session.start" | "session.stop" | "playback.report" }>,
 ): Effect.fn.Return<void> {
   yield* Match.value(message).pipe(
     Match.when({ type: "session.update" }, (msg) =>
@@ -50,7 +50,6 @@ export const handleBridgeMessage = Effect.fn("realtime.handleBridgeMessage")(fun
           { ...msg.settings, model: bridge.model },
           bridge.capabilities,
         )
-        yield* Ref.set(bridge.settingsRef, clean)
         yield* io.store.updateSettings(bridge.sessionId, clean)
         yield* bridge.sendUpstream(
           encodeSessionUpdate(clean, bridge.capabilities, DEMO_TOOLS),
@@ -120,8 +119,6 @@ export const handleBridgeMessage = Effect.fn("realtime.handleBridgeMessage")(fun
       if (!bridge.capabilities.supportsCancel) return Effect.void
       return bridge.sendUpstream(encodeResponseCancel(), "response.cancel")
     }),
-    // The session loop logs reports before they reach the bridge.
-    Match.when({ type: "playback.report" }, () => Effect.void),
     Match.when({ type: "playback.truncate" }, (msg) => {
       if (!bridge.capabilities.supportsTruncate) return Effect.void
       return bridge.sendUpstream(

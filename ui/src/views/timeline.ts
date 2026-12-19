@@ -2,7 +2,7 @@ import { Array, Order } from "effect"
 
 import type { ToolCallRecord, TranscriptItem } from "#shared"
 
-export type TimelineEntry =
+type TimelineEntry =
   | { readonly kind: "transcript"; readonly createdAt: string; readonly item: TranscriptItem }
   | { readonly kind: "tool"; readonly createdAt: string; readonly call: ToolCallRecord }
 

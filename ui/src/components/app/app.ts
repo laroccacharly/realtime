@@ -28,7 +28,7 @@ import { subscriptions } from "./subscriptions.ts"
 import { update } from "./update.ts"
 import { appView } from "./view.ts"
 
-export const AppNoDeps = AppDef.make({
+const AppNoDeps = AppDef.make({
   init: initialModel,
   update,
   subscriptions,

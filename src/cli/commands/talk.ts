@@ -3,38 +3,12 @@ import { Command, Flag } from "effect/cli"
 
 import {
   DEFAULT_INSTRUCTIONS,
-  DEFAULT_MODEL,
-  DEFAULT_TEMPERATURE,
-  DEFAULT_VOICE,
   RealtimeClient,
   type ServerMessage,
-  type SessionSettings,
   transcriptText,
 } from "#shared"
 import { Microphone, Speaker, type SpeakerSession, decodeBase64, encodeBase64 } from "../../audio/index.ts"
-import { capabilitiesFor, sanitizeSettings } from "../../realtime/index.ts"
-
-const fallbackVoiceOf = (defaultVoice: string): string => {
-  if (defaultVoice === "") return DEFAULT_VOICE
-  return defaultVoice
-}
-
-const buildTalkSettings = (model: string, voice: Option.Option<string>): SessionSettings => {
-  const capabilities = capabilitiesFor(model)
-  const fallbackVoice = fallbackVoiceOf(capabilities.defaultVoice)
-  return sanitizeSettings(
-    {
-      model,
-      instructions: DEFAULT_INSTRUCTIONS,
-      voice: Option.getOrElse(voice, () => fallbackVoice),
-      outputModality: "audio",
-      turnDetection: "server_vad",
-      temperature: DEFAULT_TEMPERATURE,
-      toolsEnabled: capabilities.supportsTools,
-    },
-    capabilities,
-  )
-}
+import { voiceFlags, voiceSettings } from "../voice.ts"
 
 const errorPrefix = (fatal: boolean): string => {
   if (fatal) return "fatal"
@@ -76,17 +50,10 @@ const handleTalkEvent = (
 export const talkCommand = Command.make(
   "talk",
   {
-    model: Flag.String("model").pipe(
-      Flag.withDefault(DEFAULT_MODEL),
-      Flag.withDescription("Realtime model slug"),
-    ),
+    ...voiceFlags,
     mic: Flag.String("mic").pipe(
       Flag.optional,
       Flag.withDescription("PipeWire source node name for pw-record"),
-    ),
-    voice: Flag.String("voice").pipe(
-      Flag.optional,
-      Flag.withDescription("Output voice name"),
     ),
   },
   ({ model, mic, voice }) =>
@@ -94,7 +61,7 @@ export const talkCommand = Command.make(
       const client = yield* RealtimeClient
       const microphone = yield* Microphone
       const speaker = yield* Speaker
-      const settings = buildTalkSettings(model, voice)
+      const settings = voiceSettings(model, voice, DEFAULT_INSTRUCTIONS)
 
       yield* Console.error(`Connecting to ${settings.model} (headphones recommended)...`)
       const session = yield* client.openSession

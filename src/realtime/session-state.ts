@@ -18,7 +18,7 @@ export interface PendingToolCall {
   readonly createdAt: string
 }
 
-export interface TrackedTranscript {
+interface TrackedTranscript {
   readonly seq: number
   readonly item: TranscriptItem
 }
@@ -56,57 +56,31 @@ const nextActiveAssistantId = (
   return current
 }
 
-const nextTextValue = (
-  existing: Option.Option<TrackedTranscript>,
-  fullText?: string,
-  delta?: string,
-): string => {
-  if (fullText !== undefined) return fullText
-  const previous = Option.match(existing, {
-    onNone: () => "",
-    onSome: (entry) => entry.item.text,
-  })
-  return `${previous}${delta ?? ""}`
-}
-
-const nextSequence = (existing: Option.Option<TrackedTranscript>, nextSeq: number): number => {
-  if (Option.isNone(existing)) return nextSeq + 1
-  return nextSeq
+export interface TranscriptUpdate {
+  readonly id: string
+  readonly role: TranscriptRole
+  readonly delta?: string
+  readonly fullText?: string
+  readonly status: TranscriptStatus
+  readonly imageAttached?: boolean
+  readonly timestamp: string
 }
 
 export const upsertTranscriptDelta = (
   state: SessionRuntimeState,
-  input: {
-    readonly id: string
-    readonly role: TranscriptRole
-    readonly delta?: string
-    readonly fullText?: string
-    readonly status: TranscriptStatus
-    readonly imageAttached?: boolean
-    readonly timestamp: string
-  },
+  input: TranscriptUpdate,
 ): { readonly state: SessionRuntimeState; readonly entry: TrackedTranscript } => {
-  const existing = Option.fromUndefinedOr(state.transcripts.get(input.id))
-  const seq = Option.match(existing, {
-    onNone: () => state.nextSeq,
-    onSome: (entry) => entry.seq,
-  })
-  const nextSeq = nextSequence(existing, state.nextSeq)
-  const existingImage = Option.match(existing, {
-    onNone: () => false,
-    onSome: (entry) => entry.item.imageAttached,
-  })
-  const existingCreatedAt = Option.match(existing, {
-    onNone: () => input.timestamp,
-    onSome: (entry) => entry.item.createdAt,
-  })
+  const existing = state.transcripts.get(input.id)
+  const seq = existing?.seq ?? state.nextSeq
+  let nextSeq = state.nextSeq
+  if (existing === undefined) nextSeq += 1
   const item: TranscriptItem = {
     id: input.id,
     role: input.role,
-    text: nextTextValue(existing, input.fullText, input.delta),
+    text: input.fullText ?? (existing?.item.text ?? "") + (input.delta ?? ""),
     status: input.status,
-    imageAttached: input.imageAttached ?? existingImage,
-    createdAt: existingCreatedAt,
+    imageAttached: input.imageAttached ?? existing?.item.imageAttached ?? false,
+    createdAt: existing?.item.createdAt ?? input.timestamp,
   }
   const entry: TrackedTranscript = { seq, item }
   const transcripts = new Map(state.transcripts)
@@ -129,24 +103,11 @@ export const interruptActiveAssistant = (
   readonly state: SessionRuntimeState
   readonly interrupted: Option.Option<TrackedTranscript>
 } => {
-  if (Option.isNone(state.activeAssistantItemId)) {
-    return {
-      state: { ...state, turnGeneration: state.turnGeneration + 1 },
-      interrupted: Option.none(),
-    }
-  }
-  const id = state.activeAssistantItemId.value
+  const next = { ...markNewVoiceTurn(state), activeAssistantItemId: Option.none<string>() }
+  const id = Option.getOrUndefined(state.activeAssistantItemId)
+  if (id === undefined) return { state: next, interrupted: Option.none() }
   const existing = state.transcripts.get(id)
-  if (existing === undefined) {
-    return {
-      state: {
-        ...state,
-        activeAssistantItemId: Option.none(),
-        turnGeneration: state.turnGeneration + 1,
-      },
-      interrupted: Option.none(),
-    }
-  }
+  if (existing === undefined) return { state: next, interrupted: Option.none() }
   const entry: TrackedTranscript = {
     seq: existing.seq,
     item: { ...existing.item, status: "interrupted" },
@@ -154,12 +115,7 @@ export const interruptActiveAssistant = (
   const transcripts = new Map(state.transcripts)
   transcripts.set(id, entry)
   return {
-    state: {
-      ...state,
-      transcripts,
-      activeAssistantItemId: Option.none(),
-      turnGeneration: state.turnGeneration + 1,
-    },
+    state: { ...next, transcripts },
     interrupted: Option.some(entry),
   }
 }

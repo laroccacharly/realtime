@@ -1,20 +1,12 @@
 import { Effect, Ref } from "effect"
 
 import type { ActiveBridge, SessionIo } from "./bridge.ts"
-import { upsertTranscriptDelta } from "./session-state.ts"
+import { type TranscriptUpdate, upsertTranscriptDelta } from "./session-state.ts"
 
 export const upsertAndSendTranscript = Effect.fn("realtime.upsertAndSendTranscript")(function* (
   io: SessionIo,
   bridge: ActiveBridge,
-  input: {
-    readonly id: string
-    readonly role: "user" | "assistant"
-    readonly delta?: string
-    readonly fullText?: string
-    readonly status: "streaming" | "done" | "interrupted"
-    readonly imageAttached?: boolean
-    readonly timestamp: string
-  },
+  input: TranscriptUpdate,
 ): Effect.fn.Return<void> {
   const result = yield* Ref.modify(bridge.stateRef, (state) => {
     const existed = state.transcripts.has(input.id)

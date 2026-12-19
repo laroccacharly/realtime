@@ -1,5 +1,6 @@
 import { Effect, Option, Ref, Schema } from "effect"
 
+import type { ToolCallRecord } from "#shared"
 import { executeDemoTool } from "../tools/index.ts"
 import { type ActiveBridge, nowIso, type SessionIo } from "./bridge.ts"
 import { encodeFunctionCallOutput, encodeResponseCreate } from "./codec.ts"
@@ -8,7 +9,16 @@ import { type PendingToolCall, shouldContinueAfterTools, toToolCallRecord } from
 const ToolErrorOutputJson = Schema.fromJsonString(Schema.Struct({ error: Schema.String }))
 const encodeToolError = Schema.encodeSync(ToolErrorOutputJson)
 
-export const runSingleTool = Effect.fn("realtime.runSingleTool")(function* (
+export const recordToolCall = Effect.fn("realtime.recordToolCall")(function* (
+  io: SessionIo,
+  bridge: ActiveBridge,
+  record: ToolCallRecord,
+): Effect.fn.Return<void> {
+  yield* io.store.upsertToolCall(bridge.sessionId, record)
+  yield* io.sendToClient({ type: "tool.call", call: record })
+})
+
+const runSingleTool = Effect.fn("realtime.runSingleTool")(function* (
   io: SessionIo,
   bridge: ActiveBridge,
   call: PendingToolCall,
@@ -16,15 +26,12 @@ export const runSingleTool = Effect.fn("realtime.runSingleTool")(function* (
   const latestBefore = yield* Ref.get(bridge.stateRef)
   if (latestBefore.cancelledCallIds.has(call.callId)) {
     const cancelledAt = yield* nowIso
-    const record = toToolCallRecord(call, "cancelled", Option.none(), Option.some(cancelledAt))
-    yield* io.store.upsertToolCall(bridge.sessionId, record)
-    yield* io.sendToClient({ type: "tool.call", call: record })
+    yield* recordToolCall(io, bridge, toToolCallRecord(call, "cancelled", Option.none(), Option.some(cancelledAt)))
     return false
   }
 
   const runningRecord = toToolCallRecord(call, "running", Option.none(), Option.none())
-  yield* io.store.upsertToolCall(bridge.sessionId, runningRecord)
-  yield* io.sendToClient({ type: "tool.call", call: runningRecord })
+  yield* recordToolCall(io, bridge, runningRecord)
 
   const outcome = yield* executeDemoTool(call.name, call.argumentsJson).pipe(
     Effect.match({
@@ -39,9 +46,7 @@ export const runSingleTool = Effect.fn("realtime.runSingleTool")(function* (
   const latestAfter = yield* Ref.get(bridge.stateRef)
   const finishedAt = yield* nowIso
   if (latestAfter.cancelledCallIds.has(call.callId)) {
-    const record = toToolCallRecord(call, "cancelled", Option.none(), Option.some(finishedAt))
-    yield* io.store.upsertToolCall(bridge.sessionId, record)
-    yield* io.sendToClient({ type: "tool.call", call: record })
+    yield* recordToolCall(io, bridge, toToolCallRecord(call, "cancelled", Option.none(), Option.some(finishedAt)))
     return false
   }
 
@@ -51,8 +56,7 @@ export const runSingleTool = Effect.fn("realtime.runSingleTool")(function* (
     Option.some(outcome.output),
     Option.some(finishedAt),
   )
-  yield* io.store.upsertToolCall(bridge.sessionId, finalRecord)
-  yield* io.sendToClient({ type: "tool.call", call: finalRecord })
+  yield* recordToolCall(io, bridge, finalRecord)
   yield* bridge.sendUpstream(
     encodeFunctionCallOutput(call.callId, outcome.output),
     "conversation.item.create",

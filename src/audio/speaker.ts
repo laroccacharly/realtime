@@ -29,7 +29,7 @@ export interface SpeakerSession {
   readonly interrupt: Effect.Effect<void>
 }
 
-export interface SpeakerShape {
+interface SpeakerShape {
   readonly open: Effect.Effect<SpeakerSession, never, Scope.Scope>
 }
 

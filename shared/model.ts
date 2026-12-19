@@ -112,8 +112,7 @@ export const SessionErrorRecord = Schema.Struct({
 })
 export type SessionErrorRecord = typeof SessionErrorRecord.Type
 
-export const RawEventDirection = Schema.Literals(["in", "out"])
-export type RawEventDirection = typeof RawEventDirection.Type
+const RawEventDirection = Schema.Literals(["in", "out"])
 
 export const RawEventEntry = Schema.Struct({
   id: Schema.String,

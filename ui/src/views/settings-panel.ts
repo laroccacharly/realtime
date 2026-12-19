@@ -54,7 +54,7 @@ const modelItemsOf = (
   return Array.map(models, (model) => ({ value: model.id, label: model.id }))
 }
 
-export interface SettingsPanelProps<M> {
+interface SettingsPanelProps<M> {
   readonly models: ReadonlyArray<RealtimeModel>
   readonly modelsLoading: boolean
   readonly modelsError: Option.Option<string>

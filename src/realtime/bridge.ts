@@ -1,6 +1,6 @@
 import { DateTime, Effect, type Ref, type Scope } from "effect"
 
-import type { ModelCapabilities, ServerMessage, SessionSettings } from "#shared"
+import type { ModelCapabilities, ServerMessage } from "#shared"
 import type { SessionStore } from "../db/index.ts"
 import type { SessionRuntimeState } from "./session-state.ts"
 import type { SessionTelemetry } from "./telemetry.ts"
@@ -23,7 +23,6 @@ export interface ActiveBridge {
   readonly sendUpstream: (rawJson: string, eventType: string) => Effect.Effect<void>
   readonly closeUpstream: (code: number, reason: string) => Effect.Effect<void>
   readonly scope: Scope.Closeable
-  readonly settingsRef: Ref.Ref<SessionSettings>
 }
 
 export const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso))

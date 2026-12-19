@@ -1,7 +1,7 @@
 import { Effect, Exit, Option, Queue, Ref, Result, Schema, Scope } from "effect"
 import { Socket } from "effect/socket"
 
-import type { SessionErrorRecord, SessionSettings } from "#shared"
+import { emptyUsage, type SessionErrorRecord, type SessionSettings } from "#shared"
 import { OPENROUTER_CONNECT_TIMEOUT, OPENROUTER_REALTIME_WS_PATH, OPENROUTER_TITLE } from "../constants.ts"
 import { DEMO_TOOLS } from "../tools/index.ts"
 import { type ActiveBridge, nowIso, type SessionIo } from "./bridge.ts"
@@ -13,7 +13,7 @@ import { initialSessionTelemetry } from "./telemetry.ts"
 import { handleOpenRouterFrame } from "./upstream-events.ts"
 
 // How the client session tracks the bridge this module opens.
-export interface UpstreamHooks {
+interface UpstreamHooks {
   readonly register: (bridge: ActiveBridge) => Effect.Effect<void>
   readonly onClosed: (code: number, reason: string) => Effect.Effect<void>
 }
@@ -90,7 +90,6 @@ const makeBridge = Effect.fn("realtime.makeBridge")(function* (
     capabilities: capabilitiesFor(settings.model),
     stateRef: yield* Ref.make(initialRuntimeState()),
     telemetryRef: yield* Ref.make(initialSessionTelemetry()),
-    settingsRef: yield* Ref.make(settings),
     scope,
     sendUpstream: (rawJson, eventType) =>
       Queue.offer(writeQueue, rawJson).pipe(Effect.andThen(io.emitRaw("out", eventType, rawJson))),
@@ -145,7 +144,7 @@ export const startUpstreamSession = Effect.fn("realtime.startUpstreamSession")(f
     id: bridge.sessionId,
     settings,
     startedAt: timestamp,
-    usage: initialRuntimeState().usage,
+    usage: emptyUsage(),
   })
   yield* io.sendToClient({
     type: "session.started",

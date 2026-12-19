@@ -15,14 +15,6 @@ export class UiBuildError extends Schema.TaggedError<
   logs: Schema.String,
 }) {}
 
-export class OpenRouterConnectionError extends Schema.TaggedError<
-  OpenRouterConnectionError,
-  { readonly brand: unique symbol }
->()("OpenRouterConnectionError", {
-  message: Schema.String,
-  code: Schema.optionalKey(Schema.Int),
-}) {}
-
 export class MicrophoneError extends Schema.TaggedError<
   MicrophoneError,
   { readonly brand: unique symbol }
@@ -42,12 +34,5 @@ export class ToolExecutionError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("ToolExecutionError", {
   tool: Schema.String,
-  message: Schema.String,
-}) {}
-
-export class DatabaseMigrationError extends Schema.TaggedError<
-  DatabaseMigrationError,
-  { readonly brand: unique symbol }
->()("DatabaseMigrationError", {
   message: Schema.String,
 }) {}

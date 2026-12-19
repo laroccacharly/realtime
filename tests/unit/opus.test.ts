@@ -24,6 +24,27 @@ const sendTurn = Effect.fn("opus.test.sendTurn")(function* (chunkSize: number): 
   return messages
 }, Effect.scoped)
 
+it("discards buffered samples on interruption and flushes only the next reply", () =>
+  Effect.gen(function* () {
+    const acquired = yield* acquireEncoder
+    const encoder = Option.getOrThrow(acquired)
+    const messages: Array<ServerMessage> = []
+    const send = opusSender(encoder, (message) => Effect.sync(() => { messages.push(message) }))
+    const delta = new Uint8Array(input.slice(0, 101).buffer).toBase64()
+    yield* send({ type: "audio.delta", itemId, delta })
+    yield* send({ type: "speech.started" })
+    yield* send({ type: "audio.done", itemId })
+    yield* send({ type: "audio.delta", itemId: "next", delta })
+    yield* send({ type: "audio.done", itemId: "next" })
+
+    expect(messages).toMatchObject([
+      { type: "speech.started" },
+      { type: "audio.done", itemId },
+      { type: "audio.delta", itemId: "next", opus: { skip: encoder.getLookahead(), samples: 101 } },
+      { type: "audio.done", itemId: "next" },
+    ])
+  }).pipe(Effect.scoped, Effect.runPromise))
+
 for (const size of [960, 9600, 3101]) {
   it(`plays ${size}-sample deltas over a 15 KB/s link without gaps or losing the tail`, () => Effect.gen(function* () {
     const messages = yield* sendTurn(size)

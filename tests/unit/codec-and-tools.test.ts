@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { Array, Option, Result, Schema, String } from "effect"
 
 import { AUDIO_SAMPLE_RATE } from "#shared"
-import { encodeWav, pcmDurationMs, rmsLevel } from "../../src/audio/pcm.ts"
+import { encodeWav } from "../../src/audio/pcm.ts"
 import {
   addUsage,
   cancelToolCalls,
@@ -131,7 +131,7 @@ describe("codec, state machine, tools, and PCM helpers", () => {
     expect(Result.isFailure(formatTimeForMillis(0, "Mars/Olympus"))).toBe(true)
   })
 
-  it("encodes valid 24 kHz mono PCM16 WAV headers and measures duration/level", () => {
+  it("encodes a one-second mono PCM16 WAV with the original samples", () => {
     const pcm = new Uint8Array(AUDIO_SAMPLE_RATE * 2)
     const view = new DataView(pcm.buffer)
     view.setInt16(0, 16000, true)
@@ -141,7 +141,12 @@ describe("codec, state machine, tools, and PCM helpers", () => {
     expect(new TextDecoder().decode(wav.subarray(0, 4))).toBe("RIFF")
     expect(new TextDecoder().decode(wav.subarray(8, 12))).toBe("WAVE")
     expect(header.getUint32(24, true)).toBe(AUDIO_SAMPLE_RATE)
-    expect(pcmDurationMs(pcm.byteLength)).toBe(1000)
-    expect(rmsLevel(pcm)).toBeGreaterThan(0)
+    expect(header.getUint16(22, true)).toBe(1)
+    expect(header.getUint16(34, true)).toBe(16)
+    const bytesPerSecond = header.getUint32(28, true)
+    const dataBytes = header.getUint32(40, true)
+    expect(dataBytes).toBe(pcm.byteLength)
+    expect(dataBytes / bytesPerSecond).toBe(1)
+    expect(wav.subarray(44)).toEqual(pcm)
   })
 })
