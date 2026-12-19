@@ -1,0 +1,20 @@
+export const OPUS_RATE = 24_000
+export const OPUS_FRAME_SAMPLES = 480
+export const OPUS_BITRATE = 32_000
+export const OPUS_PACKET_BYTES = OPUS_BITRATE * OPUS_FRAME_SAMPLES / OPUS_RATE / 8
+
+export const APP_NAME = "realtime"
+export const SERVICE_NAME = "realtime"
+export const SYSTEMD_SERVICE_NAME = "realtime-server"
+export const SERVER_URL_ENV = "REALTIME_SERVER_URL"
+export const DEFAULT_MODEL = "openai/gpt-realtime-2.1"
+export const DEFAULT_INSTRUCTIONS = "You are a helpful, concise voice assistant."
+export const DEFAULT_VOICE = "marin"
+export const DEFAULT_TEMPERATURE = 0.8
+export const MIN_TEMPERATURE = 0.6
+export const MAX_TEMPERATURE = 1.2
+export const AUDIO_SAMPLE_RATE = 24_000
+export const AUDIO_CHANNELS = 1
+export const WS_SESSION_PATH = "/api/ws"
+export const DEFAULT_SESSION_LIMIT = 50
+export const MAX_SESSION_DURATION_SECONDS = 30 * 60
